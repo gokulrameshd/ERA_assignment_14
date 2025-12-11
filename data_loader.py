@@ -1,0 +1,34 @@
+import tiktoken
+import torch
+import os
+import glob
+class DataLoaderLite:
+    """
+    Load data from data folder which consists of multiple txt files
+    """
+    def __init__(self, B, T):
+        self.B = B
+        self.T = T
+        self.tokens = []
+        for file in glob.glob('data/*.txt'):
+            with open(file, 'r') as f:
+                text = f.read()
+            enc = tiktoken.get_encoding('gpt2') 
+            tokens = enc.encode(text)
+            self.tokens.extend(tokens)
+        print(f'loaded {len(self.tokens)} tokens')
+        print(f'1 epoch = {len(self.tokens) // (B * T)} batches')
+        self.current_position = 0
+        self.tokens = torch.tensor(self.tokens)
+    
+    def next_batch(self):
+        B, T = self.B, self.T
+        buf = self.tokens[self.current_position: self.current_position + B * T + 1]
+        x = (buf[:-1]).view(B, T) # inputs
+        y = (buf[1:]).view(B, T) # targets
+        # advance the position in the tensor
+        self.current_position += B*T
+        # if loading the next batch would be out of bounds, reset
+        if self.current_position + (B * T + 1) > len(self.tokens):
+            self.current_position = 0
+        return x, y
